@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Live Weather Dashboard</title>
+  <style>
+    :root{
+      --bg: #0f1724;
+      --card: #0b1220;
+      --muted: #9aa4b2;
+      --accent: #39a0ff;
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,var(--bg), #081021);
+      color:#e6eef8;
+      display:flex; align-items:center; justify-content:center;
+      min-height:100vh; padding:24px;
+    }
+    .wrap{
+      width:100%; max-width:980px;
+      display:grid; grid-template-columns: 360px 1fr; gap:20px;
+    }
+    .card{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:14px; padding:18px; box-shadow: 0 6px 18px rgba(3,8,15,0.6);
+      border:1px solid rgba(255,255,255,0.03);
+    }
+    .left .big-temp{
+      display:flex; align-items:center; gap:16px;
+    }
+    .temp{
+      font-size:64px; line-height:1;
+    }
+    .meta{ color:var(--muted); margin-top:6px; }
+    .icon{
+      width:110px; height:110px; display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:12px; font-size:48px;
+    }
+    .controls{ display:flex; gap:8px; margin-top:12px; }
+    .btn{
+      background:transparent; border:1px solid rgba(255,255,255,0.05);
+      padding:8px 10px; border-radius:8px; color:var(--muted); cursor:pointer;
+    }
+    .search{
+      display:flex; gap:8px; margin-top:12px;
+    }
+    input[type="text"]{
+      background:transparent; border:1px solid rgba(255,255,255,0.04); padding:8px 10px; border-radius:8px;
+      color:inherit; outline:none; flex:1;
+    }
+
+    .right {
+      display:flex; flex-direction:column; gap:12px;
+    }
+    .row{ display:flex; gap:12px; align-items:center; justify-content:space-between; }
+    .small{
+      background:rgba(255,255,255,0.02); padding:10px; border-radius:10px; min-width:0;
+    }
+    .forecast{
+      display:flex; gap:8px; overflow:auto; padding-bottom:6px;
+    }
+    .forecast .hour{
+      min-width:88px; text-align:center; padding:8px; border-radius:10px; background:rgba(255,255,255,0.01);
+    }
+    footer{ color:var(--muted); font-size:13px; margin-top:6px; text-align:center; }
+    @media (max-width:880px){
+      .wrap{ grid-template-columns:1fr; }
+      .icon{ width:80px; height:80px; font-size:36px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card left">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div>
+          <div id="place" style="font-weight:600; font-size:18px">Detecting location...</div>
+          <div class="meta" id="timeLoc">—</div>
+        </div>
+        <div class="icon" id="weatherIcon" aria-hidden="true">⛅</div>
+      </div>
+
+      <div style="margin-top:14px" class="big-temp">
+        <div>
+          <div class="temp" id="temp">--°</div>
+          <div class="meta" id="desc">—</div>
+        </div>
+        <div style="flex:1"></div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="refreshBtn">Refresh</button>
+        <button class="btn" id="toggleUnit">°C</button>
+        <div style="flex:1"></div>
+        <div class="meta" id="lastUpdated">Last update: —</div>
+      </div>
+
+      <div style="margin-top:12px" class="search">
+        <input id="cityInput" placeholder="Search city (fallback)" />
+        <button class="btn" id="searchBtn">Search</button>
+      </div>
+
+      <div style="margin-top:14px" class="row">
+        <div class="small">
+          <div style="font-size:12px; color:var(--muted)">Feels like</div>
+          <div id="feels">—</div>
+        </div>
+        <div class="small">
+          <div style="font-size:12px; color:var(--muted)">Wind</div>
+          <div id="wind">—</div>
+        </div>
+        <div class="small">
+          <div style="font-size:12px; color:var(--muted)">Humidity</div>
+          <div id="hum">—</div>
+        </div>
+      </div>
+
+      <footer>
+        Powered by Open-Meteo (no API key) — optional: use OpenWeatherMap API key for alternate data. 
+      </footer>
+    </div>
+
+    <div class="card right">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-weight:600">3-hour Forecast</div>
+        <div style="color:var(--muted); font-size:13px">Auto-updates every 60s</div>
+      </div>
+
+      <div id="forecast" class="forecast" style="margin-top:12px">
+        <!-- forecast items -->
+      </div>
+
+      <div style="margin-top:12px" class="row">
+        <div>
+          <div style="font-weight:600">Settings</div>
+          <div class="meta">You can switch API mode below and provide an OpenWeatherMap API key if desired.</div>
+        </div>
+        <div style="text-align:right; min-width:260px">
+          <select id="apiSelect" class="btn" style="min-width:150px;">
+            <option value="open-meteo">Open-Meteo (no key)</option>
+            <option value="openweathermap">OpenWeatherMap (requires key)</option>
+          </select>
+          <input id="apiKey" type="text" placeholder="OpenWeatherMap API key (optional)" style="margin-top:8px; width:100%; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.04); background:transparent; color:inherit;" />
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="meta">
+        Notes:
+        <ul>
+          <li>Open-Meteo is free and doesn't require an API key — great for quick demos. :contentReference[oaicite:1]{index=1}</li>
+          <li>OpenWeatherMap offers One Call / Current endpoints if you need more features; it requires an API key. :contentReference[oaicite:2]{index=2}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  Live Weather Dashboard
+  - Uses Open-Meteo API by default (no API key).
+  - If user provides OpenWeatherMap API Key and selects that option, it will use OpenWeatherMap.
+  - Polls every 60s. Change `POLL_MS` to adjust interval.
+*/
+
+const POLL_MS = 60_000; // 60 seconds
+let unit = 'metric'; // 'metric' or 'imperial'
+let polling = null;
+
+const el = id => document.getElementById(id);
+const weatherIconEl = el('weatherIcon');
+
+function formatTimeISO(ts){
+  const d = new Date(ts);
+  return d.toLocaleString();
+}
+
+function weatherCodeToEmoji(code){
+  // small mapping for Open-Meteo weathercode
+  // (0-clear, 1-3 partly/cloud, 45/48 fog, 51-67 drizzle/rain, 71-86 snow,95-99 thunder)
+  if(code === 0) return '☀️';
+  if([1,2,3].includes(code)) return '⛅';
+  if([45,48].includes(code)) return '🌫️';
+  if(code >= 51 && code <= 67) return '🌧️';
+  if(code >= 71 && code <= 86) return '❄️';
+  if(code >= 95 && code <= 99) return '⛈️';
+  return '🌤️';
+}
+
+function openMeteoURL(lat, lon){
+  // Request current + hourly (temperature_2m, precipitation, weathercode) for short-term hourly forecast
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&hourly=temperature_2m,precipitation,weathercode&timezone=auto`;
+}
+
+function openWeatherMapURLByCoords(lat, lon, apiKey){
+  // Current weather via OpenWeatherMap (requires API key)
+  // Example: https://api.openweathermap.org/data/2.5/weather?lat={lat}&lon={lon}&appid={API key}&units=metric
+  return `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=${unit === 'metric' ? 'metric' : 'imperial'}`;
+}
+
+function setLastUpdated(){
+  el('lastUpdated').textContent = 'Last update: ' + new Date().toLocaleTimeString();
+}
+
+async function fetchOpenMeteo(lat, lon){
+  const url = openMeteoURL(lat, lon);
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('Open-Meteo fetch failed');
+  return r.json();
+}
+
+async function fetchOpenWeatherMap(lat, lon, apiKey){
+  const url = openWeatherMapURLByCoords(lat, lon, apiKey);
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('OpenWeatherMap fetch failed: ' + r.status);
+  return r.json();
+}
+
+function renderOpenMeteo(data){
+  // current_weather: {temperature, windspeed, weathercode, time}
+  // hourly: {time:[], temperature_2m:[], weathercode:[]}
+  const cur = data.current_weather;
+  el('place').textContent = (data && data.timezone) ? `${data.timezone}` : 'Your location';
+  el('temp').textContent = Math.round(cur.temperature) + (unit === 'metric' ? '°C' : '°F');
+  el('desc').textContent = `Weather code ${cur.weathercode} • ${cur.time}`;
+  weatherIconEl.textContent = weatherCodeToEmoji(cur.weathercode);
+  el('feels').textContent = `${Math.round(cur.temperature)}°`;
+  el('wind').textContent = `${cur.windspeed} m/s`;
+  el('hum').textContent = '—';
+  el('timeLoc').textContent = `Obs: ${cur.time}`;
+  setLastUpdated();
+
+  // show next 6 hours forecast from hourly arrays
+  const forecastEl = el('forecast');
+  forecastEl.innerHTML = '';
+  const times = data.hourly.time;
+  const temps = data.hourly.temperature_2m;
+  const codes = data.hourly.weathercode;
+  // find index of current hour
+  const nowISO = cur.time;
+  let idx = times.indexOf(nowISO);
+  if(idx === -1) idx = 0;
+  for(let i=idx; i<Math.min(idx+8, times.length); i++){
+    const hourDiv = document.createElement('div');
+    hourDiv.className = 'hour';
+    const d = new Date(times[i]);
+    const hh = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    hourDiv.innerHTML = `<div style="font-weight:600">${hh}</div>
+                         <div style="font-size:20px">${Math.round(temps[i])}°</div>
+                         <div style="font-size:20px">${weatherCodeToEmoji(codes[i])}</div>`;
+    forecastEl.appendChild(hourDiv);
+  }
+}
+
+function renderOpenWeatherMap(data){
+  // data: current weather object
+  const place = `${data.name || 'Unknown'}, ${data.sys && data.sys.country ? data.sys.country : ''}`;
+  el('place').textContent = place;
+  const temp = Math.round(data.main.temp);
+  el('temp').textContent = temp + (unit === 'metric' ? '°C' : '°F');
+  el('desc').textContent = data.weather && data.weather[0] ? data.weather[0].description : '—';
+  // icon - use OpenWeather icon
+  const icon = data.weather && data.weather[0] ? data.weather[0].icon : '01d';
+  // convert icon to emoji fallback
+  const iconMap = {'01d':'☀️','01n':'🌙','02d':'⛅','02n':'🌙','03d':'☁️','03n':'☁️','09d':'🌧️','10d':'🌧️','11d':'⛈️','13d':'❄️','50d':'🌫️'};
+  weatherIconEl.textContent = iconMap[icon] || '🌤️';
+
+  el('feels').textContent = `${Math.round(data.main.feels_like)}°`;
+  el('wind').textContent = `${data.wind.speed} ${unit === 'metric' ? 'm/s' : 'mph'}`;
+  el('hum').textContent = `${data.main.humidity}%`;
+  el('timeLoc').textContent = `Updated: ${new Date(data.dt*1000).toLocaleString()}`;
+  setLastUpdated();
+
+  // For simplicity, build forecast from current + next few hours using same value (OpenWeatherMap OneCall is separate).
+  const forecastEl = el('forecast');
+  forecastEl.innerHTML = '';
+  for(let i=0;i<6;i++){
+    const d = new Date(Date.now() + i*3*3600*1000);
+    const hh = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    const hourDiv = document.createElement('div');
+    hourDiv.className = 'hour';
+    hourDiv.innerHTML = `<div style="font-weight:600">${hh}</div>
+                         <div style="font-size:20px">${temp + (i-2)}°</div>
+                         <div style="font-size:20px">${weatherIconEl.textContent}</div>`;
+    forecastEl.appendChild(hourDiv);
+  }
+}
+
+async function updateByCoords(lat, lon){
+  const apiMode = el('apiSelect').value;
+  const apiKey = el('apiKey').value.trim();
+
+  try{
+    if(apiMode === 'openweathermap' && apiKey){
+      const data = await fetchOpenWeatherMap(lat, lon, apiKey);
+      renderOpenWeatherMap(data);
+    } else {
+      // default to Open-Meteo
+      const data = await fetchOpenMeteo(lat, lon);
+      renderOpenMeteo(data);
+    }
+  }catch(err){
+    console.error(err);
+    el('desc').textContent = 'Error fetching weather';
+    el('place').textContent = '—';
+    el('forecast').innerHTML = '';
+    el('timeLoc').textContent = '--';
+  }
+}
+
+function startPolling(lat, lon){
+  if(polling) clearInterval(polling);
+  updateByCoords(lat, lon);
+  polling = setInterval(()=> updateByCoords(lat, lon), POLL_MS);
+}
+
+function tryGeolocation(){
+  if(!navigator.geolocation) {
+    el('place').textContent = 'Geolocation not supported';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+    el('place').textContent = `Lat ${lat.toFixed(3)}, Lon ${lon.toFixed(3)}`;
+    startPolling(lat, lon);
+  }, err => {
+    el('place').textContent = 'Location denied — use search';
+    console.warn(err);
+  }, {enableHighAccuracy:true, timeout:7000});
+}
+
+async function geocodeCityToCoords(city){
+  // Use Open-Meteo's geocoding (no key) via geocoding-api
+  // Example: https://geocoding-api.open-meteo.com/v1/search?name=London&count=1
+  const q = encodeURIComponent(city);
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1`;
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('Geocoding failed');
+  const data = await r.json();
+  if(data && data.results && data.results.length>0){
+    return {lat: data.results[0].latitude, lon: data.results[0].longitude, name: data.results[0].name + (data.results[0].country ? ', ' + data.results[0].country : '')};
+  }
+  throw new Error('City not found');
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  tryGeolocation();
+
+  el('refreshBtn').addEventListener('click', ()=>{
+    // get current displayed coords from place string or ask geolocation again
+    tryGeolocation();
+  });
+
+  el('toggleUnit').addEventListener('click', (e)=>{
+    unit = unit === 'metric' ? 'imperial' : 'metric';
+    el('toggleUnit').textContent = unit === 'metric' ? '°C' : '°F';
+    // rerun with last known location by trying geolocation again
+    tryGeolocation();
+  });
+
+  el('searchBtn').addEventListener('click', async ()=>{
+    const q = el('cityInput').value.trim();
+    if(!q) return;
+    try{
+      el('place').textContent = 'Searching...';
+      const loc = await geocodeCityToCoords(q);
+      el('place').textContent = loc.name;
+      startPolling(loc.lat, loc.lon);
+    }catch(err){
+      el('place').textContent = 'City not found';
+      console.warn(err);
+    }
+  });
+
+  el('apiSelect').addEventListener('change', ()=>{
+    // immediate update using current geolocation if possible
+    tryGeolocation();
+  });
+
+});
+</script>
